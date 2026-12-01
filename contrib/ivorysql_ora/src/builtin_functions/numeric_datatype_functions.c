@@ -106,6 +106,36 @@ ora_to_number_hex(text *value, int width)
 				(errcode(ERRCODE_INVALID_TEXT_REPRESENTATION),
 				 errmsg("invalid number")));
 
+	/*
+	 * Up to 15 hexadecimal digits fit in int64.  Accumulate them while
+	 * validating, avoiding a temporary string and numeric_in's general parser.
+	 */
+	if (len <= 15)
+	{
+		int64		val = 0;
+
+		for (i = 0; i < len; i++)
+		{
+			unsigned char c = start[i];
+			int			digit;
+
+			if (c >= '0' && c <= '9')
+				digit = c - '0';
+			else if (c >= 'A' && c <= 'F')
+				digit = c - 'A' + 10;
+			else if (c >= 'a' && c <= 'f')
+				digit = c - 'a' + 10;
+			else
+				ereport(ERROR,
+						(errcode(ERRCODE_INVALID_TEXT_REPRESENTATION),
+						 errmsg("invalid number")));
+
+			val = val * 16 + digit;
+		}
+
+		return int64_to_numeric(val);
+	}
+
 	/* Reject signs, prefixes, separators, and non-ASCII hexadecimal digits. */
 	for (i = 0; i < len; i++)
 	{
